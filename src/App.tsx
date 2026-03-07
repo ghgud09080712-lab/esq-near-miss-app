@@ -495,54 +495,46 @@ export default function App() {
     return data.length > 0 ? data : [{ name: '데이터 없음', value: 1, color: '#F1F5F9' }];
   };
 
+  const getTopDiscoverersByMonth = () => {
+    const results = [];
+    for (let i = 2; i >= 0; i--) {
+      const d = new Date();
+      d.setMonth(d.getMonth() - i);
+      const m = d.getMonth();
+      const y = d.getFullYear();
+      
+      const monthlyHistory = history.filter(h => {
+        const dateStr = (h.excelData && h.excelData.date) ? h.excelData.date : h.timestamp;
+        const hd = new Date(dateStr);
+        return hd.getMonth() === m && hd.getFullYear() === y;
+      });
+
+      const discovererCounts: Record<string, number> = {};
+      monthlyHistory.forEach(h => {
+        const name = h.excelData?.discoverer || h.excelData?.author || '익명';
+        if (name !== '익명') {
+          discovererCounts[name] = (discovererCounts[name] || 0) + 1;
+        }
+      });
+
+      const topDiscoverer = Object.entries(discovererCounts)
+        .sort((a, b) => b[1] - a[1])[0];
+
+      results.push({
+        month: `${m + 1}월`,
+        name: topDiscoverer ? topDiscoverer[0] : '기록 없음',
+        count: topDiscoverer ? topDiscoverer[1] : 0
+      });
+    }
+    return results;
+  };
+
+  const dynamicTopDiscoverers = getTopDiscoverersByMonth();
   const dynamicDashboardData = getMonthlyData();
   const dynamicDeptData = getDeptData();
 
   const highRiskCount = history.filter(h => h.data?.riskLevel === '상').length;
   const highRiskRatio = history.length > 0 ? ((highRiskCount / history.length) * 100).toFixed(1) : "0";
-  const getRiskTypeData = () => {
-    const categories = [
-      '깔림', '끼임', '넘어짐', '감전', '떨어짐', '맞음', '베임', '찔림', '부딪힘', 
-      '물체영 및 무리한 동작', '이상온도접촉', '화학물질 누출', '화학물질 접촉', '화재 폭발'
-    ];
-    
-    const types: Record<string, number> = {};
-    categories.forEach(cat => { types[cat] = 0; });
-    
-    history.forEach(h => {
-      if (h.excelData && h.excelData.type) {
-        const t = h.excelData.type;
-        if (types[t] !== undefined) {
-          types[t]++;
-        } else {
-          // If AI returns something slightly different, try to find a match or add it
-          const match = categories.find(c => t.includes(c) || c.includes(t));
-          if (match) {
-            types[match]++;
-          } else {
-            types[t] = (types[t] || 0) + 1;
-          }
-        }
-      }
-    });
-    
-    const colors = ['#EF4444', '#F59E0B', '#3B82F6', '#10B981', '#94A3B8', '#6366F1', '#EC4899', '#8B5CF6', '#F43F5E', '#14B8A6'];
-    const data = Object.entries(types)
-      .filter(([_, value]) => value > 0)
-      .map(([name, value], i) => ({
-        name,
-        value,
-        color: colors[i % colors.length]
-      }))
-      .sort((a, b) => b.value - a.value);
-    
-    if (data.length === 0) {
-      return [{ name: '데이터 없음', value: 1, color: '#F1F5F9' }];
-    }
-    return data;
-  };
-
-  const dynamicRiskTypeData = getRiskTypeData();
 
   if (hasKey === false) {
     return (
@@ -601,7 +593,7 @@ export default function App() {
 
           <nav className="flex flex-col gap-2">
             <SidebarItem 
-              icon={<LayoutDashboard className="w-5 h-5" />} 
+              icon={<div className="relative"><LayoutDashboard className="w-5 h-5" /><div className="absolute -top-1 -right-1 w-2 h-2 bg-red-500 rounded-full border border-slate-950"></div></div>} 
               label="Dashboard" 
               active={activeTab === 'dashboard'} 
               open={sidebarOpen} 
@@ -769,51 +761,37 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* Risk Type Distribution Pie Chart */}
+                  {/* Top Discoverers of the Month */}
                   <div className="bg-white rounded-[2.5rem] p-10 shadow-sm border border-slate-200">
                     <div className="flex items-center justify-between mb-10">
                       <div>
-                        <h3 className="text-lg font-black tracking-tight text-slate-900">재해 유형별 비중</h3>
-                        <p className="text-xs text-slate-400 font-medium mt-1">발생한 아차사고의 유형별 분포 분석</p>
+                        <h3 className="text-lg font-black tracking-tight text-slate-900">월별 우수 발굴자</h3>
+                        <p className="text-xs text-slate-400 font-medium mt-1">매월 가장 많은 아차사고를 발굴한 인원</p>
                       </div>
-                      <div className="flex items-center gap-2 px-4 py-2 bg-slate-50 rounded-2xl border border-slate-100">
-                        <Activity className="w-4 h-4 text-slate-400" />
-                        <span className="text-xs font-black text-slate-600">유형별 통계</span>
+                      <div className="flex items-center gap-2 px-4 py-2 bg-blue-50 rounded-2xl border border-blue-100">
+                        <TrendingUp className="w-4 h-4 text-blue-600" />
+                        <span className="text-xs font-black text-blue-600">명예의 전당</span>
                       </div>
                     </div>
 
-                    <div className="h-[280px] w-full">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <PieChart>
-                          <Pie
-                            data={dynamicRiskTypeData}
-                            cx="50%"
-                            cy="50%"
-                            innerRadius={60}
-                            outerRadius={100}
-                            paddingAngle={5}
-                            dataKey="value"
-                          >
-                            {dynamicRiskTypeData.map((entry, index) => (
-                              <Cell key={`cell-${index}`} fill={entry.color} />
-                            ))}
-                          </Pie>
-                          <Tooltip 
-                            contentStyle={{ 
-                              borderRadius: '16px', 
-                              border: 'none', 
-                              boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)',
-                              padding: '12px 16px'
-                            }}
-                          />
-                          <Legend 
-                            verticalAlign="bottom" 
-                            height={36}
-                            iconType="circle"
-                            formatter={(value) => <span className="text-xs font-bold text-slate-600 ml-1">{value}</span>}
-                          />
-                        </PieChart>
-                      </ResponsiveContainer>
+                    <div className="space-y-6">
+                      {dynamicTopDiscoverers.map((item, idx) => (
+                        <div key={idx} className="flex items-center justify-between p-6 rounded-3xl bg-slate-50 border border-slate-100 hover:scale-[1.02] transition-transform">
+                          <div className="flex items-center gap-5">
+                            <div className={`w-14 h-14 rounded-2xl flex items-center justify-center text-xl font-black ${idx === 0 ? 'bg-amber-100 text-amber-600' : 'bg-slate-200 text-slate-500'}`}>
+                              {item.month}
+                            </div>
+                            <div>
+                              <div className="text-base font-black text-slate-900">{item.name}</div>
+                              <div className="text-[10px] font-bold text-slate-400 mt-1 uppercase tracking-widest">Top Discoverer</div>
+                            </div>
+                          </div>
+                          <div className="flex flex-col items-end">
+                            <div className="text-2xl font-black text-blue-600">{item.count}</div>
+                            <div className="text-[10px] font-bold text-slate-400 uppercase">발굴 건수</div>
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   </div>
                 </div>
